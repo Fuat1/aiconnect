@@ -1,7 +1,8 @@
 // The price and stock of WooCommerce products in the MCP tools, which carry only what each product's page shows.
 // scripts/e2e.sh runs this file on the site without WooCommerce, where an entry keeps the fields it always had,
 // then once it has installed WooCommerce and added the Trail Runner products, once per stock display setting of the
-// shop, which it names in WP_WOOCOMMERCE: always, low_amount or no_amount. e2e/hidden-prices.php hides the price of
+// shop, which it names in WP_WOOCOMMERCE: always, low_amount or no_amount, then with taxes on and visitors located,
+// which it names taxes. e2e/hidden-prices.php hides the price of
 // the Gloves from visitors who are not signed in and the price of the Poles from everyone.
 
 import { expect, test } from '@playwright/test';
@@ -114,4 +115,26 @@ test('with the quantity never shown, no product gives it', async ({ request }) =
     price: '$89.00', regular_price: '$120.00', sale_price: '$89.00', ...USD, ...IN_STOCK,
   });
   expect(products['Trail Runner Socks']).toEqual({ price: '$15.00', ...USD, stock_status: 'out of stock' });
+});
+
+// A shop that locates its visitors shows each one the price with the tax of their country. Cloudflare names the
+// country in CF-IPCountry, which WooCommerce reads before its own database.
+async function pagePrice(request: APIRequestContext, country: string): Promise<string> {
+  const html = await (await request.get(`${SITE}/product/trail-runner-cap/`, {
+    headers: { 'CF-IPCountry': country },
+  })).text();
+  const amount = html.match(/woocommerce-Price-amount amount"><bdi>(.*?)<\/bdi>/)?.[1] ?? 'no price on the page';
+  // WooCommerce writes the dollar sign as an HTML entity.
+  return amount.replace(/<[^>]+>/g, '').replace('&#36;', '$');
+}
+
+test('a shop that locates its visitors gives the price with the tax its page shows', async ({ request }) => {
+  test.skip(STOCK_FORMAT !== 'taxes', 'scripts/e2e.sh runs this test with taxes on and visitors located');
+  for (const country of ['DE', 'FR', 'US']) {
+    const shown = await pagePrice(request, country);
+    const [cap] = await callTool(
+      request, 'search_posts', { query: 'Trail Runner Cap' }, { 'CF-IPCountry': country },
+    ) as Entry[];
+    expect(cap.price, `the price for a visitor in ${country}`).toBe(shown);
+  }
 });
