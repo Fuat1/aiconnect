@@ -7,6 +7,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
+import { logInAsAdmin } from './adminLogin.ts';
 
 const SITE = 'http://localhost:5046';
 const MCP_URL = `${SITE}/wp-json/aiconnect/v1/mcp`;
@@ -78,11 +79,7 @@ test('a product gives the price and stock its page shows, and none its page hide
 
 test('the fields follow the user the request runs as, and the cookie alone signs no one in', async ({ page }) => {
   test.skip(STOCK_FORMAT !== 'always', 'scripts/e2e.sh runs this test with the stock quantity always shown');
-  await page.goto(`${SITE}/wp-login.php`);
-  await page.getByLabel('Username or Email Address').fill('admin');
-  await page.getByLabel('Password', { exact: true }).fill(process.env.WP_ADMIN_PASSWORD ?? '');
-  await page.getByRole('button', { name: 'Log In' }).click();
-  await page.waitForURL(/wp-admin/);
+  await logInAsAdmin(page, SITE);
 
   // The chat's requests carry the cookie of a signed in visitor and no REST nonce, so WordPress runs them with no
   // user, and the Gloves' page asks that requester to log in.
